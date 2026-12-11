@@ -24,15 +24,26 @@
       <button class="btn primary" type="submit">加入复核材料</button>
     </form>
     <p role="status">{{ message }}</p>
+    <section v-if="acceptanceCards.length" aria-label="验收材料对照" data-testid="dossier-acceptance">
+      <h3>验收材料对照</h3>
+      <article v-for="card in acceptanceCards" :key="card.measureNo" class="evidence-card">
+        <h4>措施 {{ card.measureNo }} · {{ card.measureContent }}</h4>
+        <p>{{ card.pathLabel }} · 可确认 {{ card.confirmable }} 项 · 回执 {{ card.receipts }} 份</p>
+        <DossierContent :body="card.markup" audience="review" />
+      </article>
+    </section>
     <section aria-label="复核材料">
       <h3>复核材料</h3>
-      <p v-if="!dossier.sectionList.length">本报告还没有复核材料。</p>
-      <article v-for="item in dossier.sectionList" :key="item.id" class="evidence-card">
-        <h4>{{ evidenceKinds[item.kind].label }} · {{ item.title }}</h4>
-        <p>{{ item.audience === 'public' ? '公开副本' : '内部复核' }} · {{ decisions[item.decision] }}</p>
-        <DossierContent :body="item.body" audience="review" />
-        <button class="btn" type="button" @click="decide(item.id, 'accepted')">确认材料</button>
-        <button class="btn" type="button" @click="decide(item.id, 'returned')">退回材料</button>
+      <p v-if="!cardList.length">本报告还没有复核材料。</p>
+      <article v-for="card in cardList" :key="card.key" class="evidence-card" :data-testid="`card-${card.key}`">
+        <h4>{{ card.title }}</h4>
+        <p>{{ card.audience === 'public' ? '公开副本' : '内部复核' }} · {{ decisions[card.decision] }}</p>
+        <div v-for="item in card.items" :key="item.id" class="card-item">
+          <h5>{{ evidenceKinds[item.kind].label }} · {{ item.title }}</h5>
+          <DossierContent :body="item.body" audience="review" />
+        </div>
+        <button class="btn" type="button" @click="decide(card.key, 'accepted')">确认材料</button>
+        <button class="btn" type="button" @click="decide(card.key, 'returned')">退回材料</button>
       </article>
     </section>
     <section aria-label="公开预览">
@@ -60,9 +71,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { listRows } from '@/data/local-store'
+import { listAcceptanceCases } from '@/data/acceptance-store'
+import { comparisonMarkup } from '@/dossier/acceptance-record'
+import { CONDITION_LABELS, confirmationLedger } from '@/domain/acceptance'
 import DossierContent from './DossierContent.vue'
 import { publicEditionDocument } from '@/dossier/edition'
-import { addEvidence, archiveEdition, eligibleSections, evidenceKinds, issueEdition, readDossier, saveDossier } from '@/dossier/records'
+import { addEvidence, archiveEdition, cardKey, decideCard, eligibleSections, evidenceKinds, groupSections, issueEdition, readDossier, saveDossier } from '@/dossier/records'
 import type { Edition, EvidenceKind, Section } from '@/dossier/records'
 
 const reports = listRows('report')
@@ -76,6 +90,33 @@ const message = ref('')
 const decisions = { pending: '待复核', accepted: '已确认', returned: '已退回' }
 const availableRows = computed(() => listRows(kind.value).filter(row => String(row['报告编号'] ?? '') === report.value))
 const publicSections = computed(() => eligibleSections(dossier.value))
+// 报告证据包也展示措施验收对照，列出两站回执与两套条件适用范围。
+const acceptanceCards = computed(() =>
+  listAcceptanceCases()
+    .filter(item => item.report === report.value)
+    .map(item => {
+      const path = item.path ?? 'original'
+      const evaluation = confirmationLedger(item)[path]
+      return {
+        measureNo: item.measureNo,
+        measureContent: item.measureContent,
+        pathLabel: CONDITION_LABELS[path],
+        confirmable: evaluation.confirmableCount,
+        receipts: item.receipts.length,
+        markup: comparisonMarkup(item),
+      }
+    }),
+)
+// 同一措施及它的复核意见归入一张卡；确认只改这张卡内的条目。
+const cardList = computed(() =>
+  groupSections(dossier.value.sectionList).map(items => ({
+    key: cardKey(items[0]),
+    title: items.map(item => item.title).join(' · '),
+    items,
+    audience: items.every(item => item.audience === 'public') ? 'public' : 'review',
+    decision: items.some(item => item.decision === 'pending') ? 'pending' : items[0].decision,
+  })),
+)
 
 watch(kind, () => { source.value = '' })
 watch(report, value => {
@@ -102,9 +143,8 @@ function addSection() {
   }
 }
 
-function decide(id: string, decision: Section['decision']) {
-  const sectionList = dossier.value.sectionList.map(section => section.id === id ? { ...section, decision } : section)
-  persist({ ...dossier.value, sectionList }, decisions[decision])
+function decide(key: string, decision: Section['decision']) {
+  persist(decideCard(dossier.value, key, decision), decisions[decision])
 }
 
 function issue() {

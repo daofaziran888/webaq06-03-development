@@ -759,8 +759,8 @@ SEED_ROWS.alert.push(
 )
 
 SEED_ROWS.measure.push(
-    { ...SEED_ROWS.measure[0], id: 901, 报告编号: "REPO-0001", 措施内容: "增加移动供电车", 执行期限: "2026-09-19" },
-    { ...SEED_ROWS.measure[0], id: 902, 报告编号: "REPO-0002", 措施内容: "增加移动供电车（二组）", 执行期限: "2026-09-19" },
+    { ...SEED_ROWS.measure[0], id: 901, 报告编号: "REPO-0001", 措施内容: "增加移动供电车", 执行期限: "2026-09-19", 措施编号: "MEAS-0901", 验收条件: "AC-01 原验收 / AC-02 调整后验收", 复核结论: "" },
+    { ...SEED_ROWS.measure[0], id: 902, 报告编号: "REPO-0002", 措施内容: "增加移动供电车（二组）", 执行期限: "2026-09-19", 措施编号: "MEAS-0902" },
 )
 
 SEED_ROWS.review.push(

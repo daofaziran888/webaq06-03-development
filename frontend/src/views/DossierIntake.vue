@@ -34,7 +34,7 @@ const status = ref('')
 
 function example() {
   input.value = JSON.stringify({ report: 'REPO-0001', carrier: 'IN-0912', items: [
-    { kind: 'indicator', source: 901, audience: 'public', body: '<p>复测备用率 <strong>76%</strong>。</p>' },
+    { kind: 'measure', source: 901, audience: 'public', body: '<p>增加移动供电车，北站与南站回执见对照。</p>' },
     { kind: 'review', source: 901, audience: 'review', body: '<p>复核员补记 <em>需复测</em>。</p>' },
   ] }, null, 2)
   staged.value = null

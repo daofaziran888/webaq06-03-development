@@ -21,6 +21,10 @@ export type Section = {
   body: string
   audience: 'public' | 'review'
   decision: 'pending' | 'accepted' | 'returned'
+  /** 同一措施/复核意见的证据归入同一张卡，确认一张卡只改它自己的结论。 */
+  groupKey?: string
+  /** 回执清单分项，用于对照视图写入证据包时保留强调。 */
+  receiptNo?: string
 }
 export type Edition = { number: number; sections: Section[]; state: 'issued' | 'archived' }
 export type Dossier = { sectionList: Section[]; editions: Edition[]; sequence: number }
@@ -49,14 +53,62 @@ export function saveDossier(report: string, dossier: Dossier): void {
   localStorage.setItem(key, JSON.stringify(records))
 }
 
-export function addEvidence(dossier: Dossier, kind: EvidenceKind, row: EntryRow, body: string, audience: Section['audience']): Dossier {
+export function groupKeyFor(kind: EvidenceKind, source: number): string {
+  return `${kind}:${source}`
+}
+
+export function addEvidence(
+  dossier: Dossier,
+  kind: EvidenceKind,
+  row: EntryRow,
+  body: string,
+  audience: Section['audience'],
+  groupKey = groupKeyFor(kind, Number(row.id)),
+): Dossier {
   if (!hasReportContent(body, 'review')) throw new Error('证据说明需要可见正文。')
   const fields = evidenceKinds[kind]
-  const section = {
+  const section: Section = {
     id: crypto.randomUUID(), kind, source: Number(row.id), title: String(row[fields.title] || `记录 ${row.id}`),
-    body, audience, decision: 'pending' as const,
+    body, audience, decision: 'pending' as const, groupKey,
   }
   return { ...dossier, sectionList: [...dossier.sectionList, section] }
+}
+
+/** 同一措施与它的复核意见合并成一张卡；卡内条目共享一次复核结论。 */
+export function groupSections(sections: Section[]): Section[][] {
+  const groups = new Map<string, Section[]>()
+  for (const section of sections) {
+    const key = section.groupKey ?? groupKeyFor(section.kind, section.source)
+    const bucket = groups.get(key)
+    if (bucket) bucket.push(section)
+    else groups.set(key, [section])
+  }
+  return [...groups.values()]
+}
+
+/**
+ * 确认/退回一张卡：只改这张卡内条目的结论，
+ * 不会顺带改到同报告下另一条措施或另一条复核意见。
+ */
+export function decideCard(dossier: Dossier, groupKey: string, decision: Section['decision']): Dossier {
+  return {
+    ...dossier,
+    sectionList: dossier.sectionList.map((section) =>
+      (section.groupKey ?? groupKeyFor(section.kind, section.source)) === groupKey
+        ? { ...section, decision }
+        : section,
+    ),
+  }
+}
+
+export function cardKey(section: Section): string {
+  return section.groupKey ?? groupKeyFor(section.kind, section.source)
+}
+
+export function hasOpenCard(dossier: Dossier, groupKey: string): boolean {
+  return dossier.sectionList.some(
+    (section) => cardKey(section) === groupKey && section.decision === 'pending',
+  )
 }
 
 export function eligibleSections(dossier: Dossier): Section[] {
